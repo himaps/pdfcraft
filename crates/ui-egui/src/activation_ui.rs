@@ -93,8 +93,7 @@ fn gate_native(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
     let Some(id) = app.activation.machine_id.clone() else {
         // No hardware identifier: the bare card explains and the gate stays shut — we cannot
         // derive a machine code, so there is nothing the user could send to the author.
-        let error = app.activation.machine_error.clone();
-        bare_screen(ui, app, error);
+        bare_screen(ui, app.activation.machine_error.clone());
         return false;
     };
     // Activated at some earlier run (the stored code matches this machine): open the gate.
@@ -234,7 +233,7 @@ fn gate_native(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
 /// The bare screen: the machine identifier is missing, so there is nothing to send. A narrow
 /// card with the explanation and the error's own text: the gate stays shut.
 #[cfg_attr(debug_assertions, allow(dead_code))]
-fn bare_screen(ui: &mut egui::Ui, app: &mut PdfCraftApp, detail: Option<String>) {
+fn bare_screen(ui: &mut egui::Ui, detail: Option<String>) {
     // A String the FnMut closures borrow and clone per frame, never move: the body and every
     // nested closure run again each pass.
     let detail = detail.unwrap_or_default();

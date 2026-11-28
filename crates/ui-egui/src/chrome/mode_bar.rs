@@ -7,7 +7,7 @@ use craft::keymap::CommandRef;
 use craft::menu::Target;
 use craft::ui::bars::{Bar, BarKind};
 use craft::ui::buttons::{CommandSearch, IconButton};
-use craft::ui::contract::{Bind, CollectionEvent, Props as _, Show as _, ShowCollection as _, ShowContainer as _};
+use craft::ui::contract::{Bind, CollectionEvent, Pad, Props as _, RowAlign, Show as _, ShowCollection as _, ShowContainer as _};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::HelpEntry;
 use craft::ui::patterns::panels::CommandPalette;
@@ -47,54 +47,68 @@ impl ItemSource<usize> for ModeTabs {}
 pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let hidden = app.hidden_interface();
     let menus = app.native_menu.is_none() && !hidden.menubar;
-    Row::new().show(ui, |ui, _| {
-        if menus {
-            app.menu_bar_ui(ui);
-        }
-        // Production replaces the search field with its icon when the field cannot keep its minimum width.
-        let compact_search = ui.available_width() < 140.0 + 116.0;
-        // Below room for the current mode, the search icon and the three document buttons, the buttons give way
-        // (their commands stay in the menus and on their shortcuts) so the search never lands on the strip.
-        let document_buttons = ui.available_width() >= 200.0;
-        // The document may hide the tools (`crate::viewer_prefs`): the mode strip, the buttons and the search.
-        let shown = MODES.iter().position(|(mode, _)| *mode == app.mode);
-        Bar::new(tl!("Modes"), BarKind::Tool)
-            .trailing(|ui, _| {
-                if hidden.toolbar {
-                    return;
+    // The strip is one 48-px row with its parts centred in it — the shipped 0.22.0 bar's exact
+    // height. The menus' rows and the mode tabs are different widget kinds whose natural
+    // heights differ, so a row that takes each child's own height reads as a broken strip; a
+    // fixed row with everything centred reads as one bar, as the 0.22.0 implementation did with
+    // its top panel's `exact_size(48.0)` and `horizontal_centered`.
+    // Centre the parts vertically in the room the slot gives (never less than the 48-px row the
+    // shipped 0.22.0 bar used): the menus' rows and the mode tabs are different widget kinds
+    // whose natural heights differ, and at the start edge the row read as a broken strip.
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), ui.available_height().max(48.0)),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            Row::new().align(RowAlign::Center).show(ui, |ui, _| {
+                if menus {
+                    app.menu_bar_ui(ui);
                 }
-                if compact_search {
-                    IconButton::command(IconId::new("search"), "view.palette").label(tl!("Find tools and commands")).show(ui);
-                } else {
-                    CommandSearch::new("view.palette", tl!("Find tools and commands")).show(ui);
-                }
-                // Production puts the search first and the document buttons at the right edge.
-                if document_buttons {
-                    IconButton::command(IconId::new("info"), "file.properties").show(ui);
-                    IconButton::command(IconId::new("save"), "file.save").show(ui);
-                    IconButton::command(IconId::new("printer"), "print.dialog").show(ui);
-                }
-            })
-            .show(ui, |ui, _| {
-                if hidden.toolbar {
-                    return;
-                }
-                // The bar lays its parts out along an unbounded row, so the strip takes its natural length (16.3).
-                let strip = TabStrip::new(tl!("Modes")).kind(TabKind::Text).natural_height(true);
-                let strip = match shown {
-                    Some(at) => strip.shown(at),
-                    None => strip,
-                };
-                let out = strip.show_items(ui, &ModeTabs, &mut |key, _| Tab::new(tl!(MODES[*key % MODES.len()].1)));
-                for event in out.response.events {
-                    if let CollectionEvent::Selection(SelectionChange::Set(keys)) = event
-                        && let Some((mode, _)) = keys.last().and_then(|at| MODES.get(*at))
-                    {
-                        app.switch_mode(ui.ctx(), *mode, true);
-                    }
-                }
+                // Production replaces the search field with its icon when the field cannot keep its minimum width.
+                let compact_search = ui.available_width() < 140.0 + 116.0;
+                // Below room for the current mode, the search icon and the three document buttons, the buttons give way
+                // (their commands stay in the menus and on their shortcuts) so the search never lands on the strip.
+                let document_buttons = ui.available_width() >= 200.0;
+                // The document may hide the tools (`crate::viewer_prefs`): the mode strip, the buttons and the search.
+                let shown = MODES.iter().position(|(mode, _)| *mode == app.mode);
+                Bar::new(tl!("Modes"), BarKind::Tool)
+                    .trailing(|ui, _| {
+                        if hidden.toolbar {
+                            return;
+                        }
+                        if compact_search {
+                            IconButton::command(IconId::new("search"), "view.palette").label(tl!("Find tools and commands")).show(ui);
+                        } else {
+                            CommandSearch::new("view.palette", tl!("Find tools and commands")).show(ui);
+                        }
+                        // Production puts the search first and the document buttons at the right edge.
+                        if document_buttons {
+                            IconButton::command(IconId::new("info"), "file.properties").show(ui);
+                            IconButton::command(IconId::new("save"), "file.save").show(ui);
+                            IconButton::command(IconId::new("printer"), "print.dialog").show(ui);
+                        }
+                    })
+                    .show(ui, |ui, _| {
+                        if hidden.toolbar {
+                            return;
+                        }
+                        // The bar lays its parts out along an unbounded row, so the strip takes its natural length (16.3).
+                        let strip = TabStrip::new(tl!("Modes")).kind(TabKind::Text).natural_height(true);
+                        let strip = match shown {
+                            Some(at) => strip.shown(at),
+                            None => strip,
+                        };
+                        let out = strip.show_items(ui, &ModeTabs, &mut |key, _| Tab::new(tl!(MODES[*key % MODES.len()].1)));
+                        for event in out.response.events {
+                            if let CollectionEvent::Selection(SelectionChange::Set(keys)) = event
+                                && let Some((mode, _)) = keys.last().and_then(|at| MODES.get(*at))
+                            {
+                                app.switch_mode(ui.ctx(), *mode, true);
+                            }
+                        }
+                    });
             });
-    });
+        },
+    );
     if app.palette_open {
         let ctx = ui.ctx().clone();
         let entries = palette_entries(app, &ctx);

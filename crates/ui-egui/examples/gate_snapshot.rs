@@ -12,7 +12,7 @@
 //! part). The gate reads this machine's hardware identifier; with none, the render shows the
 //! bare "cannot activate" screen instead.
 
-use pdfcraft_ui_egui::{PdfCraftApp, fonts};
+use pdfcraft_ui_egui::PdfCraftApp;
 use std::sync::Arc;
 
 fn arg(args: &[String], name: &str) -> Option<String> {
