@@ -167,13 +167,14 @@ pub fn activation_code(machine_id: &str) -> Code {
 /// hash alongside the machine code indices.
 pub const APP_ID: &str = "pdfcraft";
 
-/// Where the activation is stored: a hidden Markdown file in the install directory —
-/// `<exe>/../share/pdfcraft/.license.md` on Linux (FHS `bin/` → `share/`, like the OCR models),
-/// `<exe>/.license.md` on Windows. `None` without an executable path.
+/// Where the activation is stored: `~/.pdfcraft/.license.md` — a file in the user's own home,
+/// like photocraft's `~/.photocraft/.license.md`, so activating never needs administrator
+/// rights. The install directory is not usable for this: the Linux package puts it under
+/// `/usr/share` and the Windows MSI under `Program Files`, both root-owned. `None` without a
+/// home directory.
 pub fn storage_path() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    Some(if cfg!(target_os = "linux") { dir.join("../share/pdfcraft/.license.md") } else { dir.join(".license.md") })
+    let home = std::env::var_os("HOME").filter(|v| !v.is_empty()).or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()))?;
+    Some(PathBuf::from(home).join(".pdfcraft").join(".license.md"))
 }
 
 /// Whether `path` holds the activation code of this machine. The `.license.md` file has the
@@ -218,6 +219,12 @@ pub fn activate_at(at: &PathBuf, machine_id: &str, typed: &str) -> Result<Code, 
     if typed.indices != expected.indices {
         return Err(ActivationError::Mismatch);
     }
+    // The directory is the user's own, but a first activation creates it fresh.
+    if let Some(dir) = at.parent()
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        return Err(ActivationError::Write(dir.display().to_string(), e.to_string()));
+    }
     let content = format!("# {}\n- 激活码: {}\n", APP_ID, typed.render());
     std::fs::write(at, content).map_err(|e| ActivationError::Write(at.display().to_string(), e.to_string()))?;
     Ok(typed)
@@ -227,7 +234,7 @@ pub fn activate_at(at: &PathBuf, machine_id: &str, typed: &str) -> Result<Code, 
 pub fn activate(machine_id: &str, typed: &str) -> Result<Code, ActivationError> {
     match storage_path() {
         Some(p) => activate_at(&p, machine_id, typed),
-        None => Err(ActivationError::NoMachineId("no executable path".to_owned())),
+        None => Err(ActivationError::NoMachineId("no home directory".to_owned())),
     }
 }
 
@@ -323,13 +330,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The license lands in the user's home (`~/.pdfcraft/`), never the install directory:
+    /// activating must not need administrator rights.
     #[test]
-    fn storage_lands_beside_the_installed_files() {
+    fn storage_lands_in_the_users_home() {
         let p = storage_path().unwrap_or_default();
-        if cfg!(target_os = "linux") {
-            assert!(p.to_string_lossy().contains("share/pdfcraft/.license.md"), "{p:?}");
-        } else if cfg!(target_os = "windows") {
-            assert_eq!(p.file_name().map(|s| s.to_string_lossy().to_string()).as_deref(), Some(".license.md"));
+        let s = p.to_string_lossy().to_string();
+        assert!(s.contains(".pdfcraft") && s.ends_with(".license.md"), "{p:?}");
+        // Windows keeps it out of the executable's directory; Linux keeps it out of /usr.
+        if cfg!(target_os = "windows") {
+            assert!(s.contains("Users") || s.to_lowercase().contains("userprofile") || !s.to_lowercase().contains("program files"), "{p:?}");
         }
+    }
+
+    /// A first activation creates the license's directory (a fresh home has no `.pdfcraft`).
+    #[test]
+    fn a_first_activation_creates_the_directory() {
+        let dir = std::env::temp_dir().join(format!("pdfcraft-activation-mk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let at = dir.join(".pdfcraft").join(".license.md");
+        let id = "test-machine-001";
+        activate_at(&at, id, &activation_code(id).render()).unwrap();
+        assert!(status_at(&at, id).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

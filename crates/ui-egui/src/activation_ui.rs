@@ -193,18 +193,16 @@ fn gate_native(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
                 log::info!("activation stored ({} words)", code.len());
             }
             Err(ActivationError::Write(path, error)) => {
-                // The install directory can be root-owned; the words are safe to quote (they
-                // come from the word table), so the exact command is shown as the way out.
+                // The license is the user's own file (`~/.pdfcraft/.license.md`), so nothing
+                // here needs administrator rights; a failure is a full disk or odd permissions,
+                // and the words are safe to quote (they come from the word table), so the exact
+                // command is shown as the way out.
                 let code =
                     pdfcraft_activation::parse(&app.activation.typed).map(|c| c.render()).unwrap_or_else(|_| app.activation.typed.trim().to_owned());
                 app.activation.error =
                     Some(crate::i18n::fmt(tl!("Couldn't write {path}: {error}"), &[("path", path.as_str()), ("error", error.as_str())]));
                 app.notify(tl!("To store the activation, run this in a terminal and restart:"));
-                app.notify(format!(
-                    "sudo mkdir -p \"$(dirname '{path}')\" && printf '%s\\n' '{code}' | sudo tee '{path}' >/dev/null",
-                    path = path,
-                    code = code
-                ));
+                app.notify(format!("mkdir -p \"$(dirname '{path}')\" && printf '%s\\n' '{code}' > '{path}'", path = path, code = code));
             }
             Err(ActivationError::BadWord { word, .. }) => {
                 app.activation.error = Some(crate::i18n::fmt(tl!("That word is not in the table: {word}"), &[("word", &word)]));
