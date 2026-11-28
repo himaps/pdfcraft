@@ -8,16 +8,20 @@
 # locales/zh-hans/pdfcraft.tsv before CRAFT_I18N_DIR embeds it; every line here was checked
 # absent from that checkout first, so appending creates no duplicate keys.
 # Columns, separated by a TAB: context <TAB> English source text <TAB> translation
+	Offline activation · free to use · the code is bound to this machine	离线激活 · 免费使用 · 激活码与本机绑定
+	Machine code	本机机器码
+	Copy	复制
+	Copied	已复制
+	Send this machine code to the author to receive its activation code	把这台机器码发送给作者，换取对应的激活码
+	Activation code	激活码
+	four words joined by -	四个词语，用 - 连接
+	Quit	退出应用
+	The activation code comes from the author's offline activation tool and matches this machine's code	激活码由作者的离线激活工具生成，与这台机器的机器码一一对应
 	Remove security without password	无密码解除安全性设置
 	Remove restrictions without password	无密码移除限制
 	Remove restrictions	移除限制
 	Activate PdfCraft	激活 PdfCraft
 	Cannot read a hardware identifier on this machine; activation is not possible.	无法读取这台机器的硬件标识，无法激活。
-	Activation is free: it only tells the author that this installation exists. The code stays on this machine until you send it yourself.	激活完全免费：它只是让作者知道这份安装的存在。在你自行发送之前，激活码只保存在这台机器上。
-	Your machine code — send it to the author:	你的机器码 —— 请把它发送给作者：
-	Copy machine code	复制机器码
-	Paste the activation code you received:	粘贴你收到的激活码：
-	four to six words joined by -	四到六个词，用 - 连接
 	Activate	激活
 	Activated. Thank you!	已激活，谢谢！
 	To store the activation, run this in a terminal and restart:	如需保存激活，请在终端运行以下命令，然后重新启动：
