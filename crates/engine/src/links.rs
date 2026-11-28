@@ -18,7 +18,7 @@ pub struct Link {
     pub command: &'static str,
     pub label: &'static str,
     pub url: &'static str,
-    /// Icon name: a name of the UI catalogue, or one of the app's own set.
+    /// Lucide icon name.
     pub icon: &'static str,
 }
 

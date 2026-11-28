@@ -9,9 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-# The parser and serializer live in craft-pdf's `content` feature. The workspace patch points its
-# hayro-syntax at vendor/hayro-syntax, so inline images end where the renderer ends them.
-craft-pdf = { workspace = true, features = ["content"] }
-
-[dev-dependencies]
+pdfcraft-cos = { workspace = true }
+# The renderer's content tokenizer, already in the tree through pdfcraft-cos: inline images end
+# where the renderer ends them.
 hayro-syntax = { workspace = true }

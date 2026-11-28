@@ -28,10 +28,10 @@ use crate::event_loop::{ActiveEventLoop, AsyncRequestSerial};
 use crate::window::{ActivationToken, Window, WindowAttributes};
 
 /// The variable which is used mostly on X11.
-pub(crate) const X11_VAR: &str = "DESKTOP_STARTUP_ID";
+const X11_VAR: &str = "DESKTOP_STARTUP_ID";
 
 /// The variable which is used mostly on Wayland.
-pub(crate) const WAYLAND_VAR: &str = "XDG_ACTIVATION_TOKEN";
+const WAYLAND_VAR: &str = "XDG_ACTIVATION_TOKEN";
 
 pub trait EventLoopExtStartupNotify {
     /// Read the token from the environment.
