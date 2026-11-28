@@ -129,7 +129,7 @@ pub fn gate(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
                 ui.set_width(FIELD_WIDTH - 20.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut app.activation.typed)
-                        .hint_text(tl!("four to six words joined by -"))
+                        .hint_text(tl!("four words joined by -"))
                         .desired_width(FIELD_WIDTH - 40.0)
                         .frame(egui::Frame::NONE),
                 );
