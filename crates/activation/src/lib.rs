@@ -10,11 +10,11 @@
 //! The words exist so a code can be read out over a phone call: two-syllable Chinese words are
 //! short and unambiguous where hex digits trip over pronunciation.
 //!
-//! Layout of a code: SHA-256 of the machine identifier (canonicalised) gives `digest`; the code
-//! length is 4 + `digest[31] % 3` (4–6 words); the machine code takes `digest[i] & 63` as the
-//! word index of position `i`. The activation code is the same length and derives from the
-//! machine code the user sent — `sha256(KEY ++ machine_indices)[i] & 63` — because the author
-//! never sees the machine identifier, only its words.
+//! Layout of a code: SHA-256 of the machine identifier (canonicalised) gives `digest`; both
+//! codes are fixed at four words (ZCode's gate, the suite's shape); the machine code takes
+//! `digest[i] & 63` as the word index of position `i`. The activation code is the same length
+//! and derives from the machine code the user sent — `sha256(KEY ++ machine_indices)[i] & 63` —
+//! because the author never sees the machine identifier, only its words.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -134,17 +134,13 @@ fn digest(machine_id: &str) -> Vec<u8> {
     h.finalize().to_vec()
 }
 
-/// How many words the codes for this machine have (4–6; the length itself is part of the
-/// digest, so the two codes always agree on it).
-fn count(digest: &[u8]) -> usize {
-    4 + (digest[digest.len() - 1] % 3) as usize
-}
+/// How many words both codes have: fixed at four (ZCode's gate).
+const CODE_WORDS: usize = 4;
 
 /// The code this machine shows to its user, to be sent to the author.
 pub fn machine_code(machine_id: &str) -> Code {
     let d = digest(machine_id);
-    let n = count(&d);
-    Code { indices: (0..n).map(|i| d[i] & 63).collect() }
+    Code { indices: (0..CODE_WORDS).map(|i| d[i] & 63).collect() }
 }
 
 /// The code the author answers with: same length as `machine`, derived from the machine code
@@ -272,9 +268,9 @@ mod tests {
     #[test]
     fn known_machine_ids_have_known_codes() {
         let cases: [(&str, usize, &[u8], &[u8]); 3] = [
-            ("test-machine-001", 6, &[56, 28, 30, 2, 3, 23], &[57, 16, 40, 55, 14, 33]),
+            ("test-machine-001", 4, &[56, 28, 30, 2], &[0, 54, 33, 33]),
             ("KYLIN-V20-Desktop", 4, &[31, 28, 47, 16], &[61, 29, 17, 27]),
-            ("linux-abc123", 5, &[8, 0, 5, 52, 51], &[34, 45, 12, 6, 42]),
+            ("linux-abc123", 4, &[8, 0, 5, 52], &[62, 30, 44, 0]),
         ];
         for (id, n, user, act) in cases {
             let machine = machine_code(id);
@@ -290,15 +286,15 @@ mod tests {
         }
     }
 
-    /// Both codes of one machine always have the same length, somewhere in 4–6.
+    /// Both codes of one machine have the same fixed length: four words.
     #[test]
-    fn code_lengths_are_four_to_six_and_agree() {
+    fn codes_are_four_words_and_agree() {
         for n in 0..200u64 {
             let id = format!("machine-{n}");
             let machine = machine_code(&id);
             let activation = activation_code(&id);
             assert_eq!(machine.len(), activation.len());
-            assert!((4..=6).contains(&machine.len()), "{id}: {}", machine.len());
+            assert_eq!(machine.len(), 4, "{id}: {}", machine.len());
         }
     }
 
@@ -323,7 +319,7 @@ mod tests {
         assert!(matches!(activate_at(&at, id, &wrong), Err(ActivationError::Mismatch)));
         // A code of a different length is a length error before it is a mismatch.
         let long = format!("{typed}-{typed}");
-        assert!(matches!(activate_at(&at, id, &long), Err(ActivationError::WrongLength { expected: 6, got: 12 })));
+        assert!(matches!(activate_at(&at, id, &long), Err(ActivationError::WrongLength { expected: 4, got: 8 })));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
