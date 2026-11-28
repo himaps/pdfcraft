@@ -59,6 +59,13 @@ impl Dialog {
     }
 }
 
+/// Renders the shipped gate in every profile, for `examples/gate_snapshot.rs`: a release-only
+/// gate would otherwise have no debug path that draws it.
+#[allow(dead_code)]
+pub fn gate_snapshot(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
+    gate_native(app, ui)
+}
+
 /// Draws the fullscreen activation panel when the installation is not yet activated.
 /// Returns `true` when the main UI should render (i.e. the installation is activated).
 pub fn gate(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
@@ -78,13 +85,16 @@ pub fn gate(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
     }
 }
 
-/// The native gate: the shipped release build's fullscreen activation screen.
-#[cfg(not(debug_assertions))]
+/// The native gate: the shipped release build's fullscreen activation screen. Compiled in
+/// every profile so the snapshot example can render it; the shell's gate only calls it in a
+/// release (a development or test build opens straight through).
+#[cfg_attr(debug_assertions, allow(dead_code))]
 fn gate_native(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
     let Some(id) = app.activation.machine_id.clone() else {
         // No hardware identifier: the bare card explains and the gate stays shut — we cannot
         // derive a machine code, so there is nothing the user could send to the author.
-        bare_screen(ui, app.activation.machine_error.clone());
+        let error = app.activation.machine_error.clone();
+        bare_screen(ui, app, error);
         return false;
     };
     // Activated at some earlier run (the stored code matches this machine): open the gate.
@@ -97,91 +107,89 @@ fn gate_native(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
     let machine_text = app.activation.machine_code.get_or_insert_with(|| pdfcraft_activation::machine_code(&id).render()).clone();
     let mut activate = false;
 
-    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-        // The card hugs its content and centres on the screen; its height is only known after a
-        // pass, so centring reads the previous pass's measurement (an estimate on the first).
-        let id = ui.scope_id().with("gate-card-height");
-        let measured = ui.ctx().data_mut(|d| d.get_temp::<f32>(id).unwrap_or(700.0));
-        ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
-            ui.add_space(((ui.available_height() - measured) / 2.0).max(24.0));
-            let card = egui::Frame::default().show(ui, |ui| {
-                ui.set_width(CARD_WIDTH.min(ui.available_width()));
-                ui.vertical(|ui| {
-                    // The app's own mark, the title and the one-line description.
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
-                        let _ = Picture::svg("PdfCraft", MARK).extent(PictureSize::Thumb(ThumbSize::Medium)).show(ui);
-                        ui.add_space(8.0);
-                        let _ = Text::new(tl!("Activate PdfCraft").to_string()).role(TypeRole::Title).show(ui);
-                        let _ = Text::new(tl!("Offline activation · free to use · the code is bound to this machine").to_string())
-                            .role(TypeRole::Caption)
-                            .show(ui);
-                    });
-                    ui.add_space(16.0);
-
-                    // Step 1: the machine code to send, selectable so it can also be copied by
-                    // hand, with the copy affordance on the label row.
-                    ui.horizontal(|ui| {
-                        let _ = Text::new(tl!("Machine code").to_string()).role(TypeRole::Label).show(ui);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let copied = app.activation.copied_until.is_some_and(|until| std::time::Instant::now() < until);
-                            let label = if copied { tl!("Copied") } else { tl!("Copy") };
-                            let icon = if copied { "circle-check" } else { "copy" };
-                            if Button::new(label.to_string()).variant(Variant::GHOST).icon(IconId::new(icon)).show(ui).clicks > 0 {
-                                ui.ctx().copy_text(machine_text.clone());
-                                app.activation.copied_until = Some(std::time::Instant::now() + COPIED_FOR);
-                            }
-                        });
-                    });
-                    Stack::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Regular).show(ui, |ui, _| {
-                        let _ = SelectableText::new(String::new(), &machine_text).show(ui);
-                    });
-                    ui.add_space(4.0);
-                    let _ = Text::new(tl!("Send this machine code to the author to receive its activation code").to_string())
+    // The gate draws on the shell body, inside the suite's themed pass: the shell paints the
+    // themed background, and the card's components resolve the theme like every other screen
+    // (a gate drawn on a plain egui panel came out dark-on-dark in the suite's light theme).
+    // The card hugs its content and centres on the screen; its height is only known after a
+    // pass, so centring reads the previous pass's measurement (an estimate on the first).
+    let card_id = ui.scope_id().with("gate-card-height");
+    let measured = ui.ctx().data_mut(|d| d.get_temp::<f32>(card_id).unwrap_or(700.0));
+    ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+        ui.add_space(((ui.available_height() - measured) / 2.0).max(24.0));
+        let card = Stack::new().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
+            ui.set_width(CARD_WIDTH.min(ui.available_width()));
+            ui.vertical(|ui| {
+                // The app's own mark, the title and the one-line description.
+                ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                    let _ = Picture::svg("PdfCraft", MARK).extent(PictureSize::Thumb(ThumbSize::Medium)).show(ui);
+                    ui.add_space(8.0);
+                    let _ = Text::new(tl!("Activate PdfCraft").to_string()).role(TypeRole::Title).show(ui);
+                    let _ = Text::new(tl!("Offline activation · free to use · the code is bound to this machine").to_string())
                         .role(TypeRole::Caption)
                         .show(ui);
-                    ui.add_space(16.0);
+                });
+                ui.add_space(16.0);
 
-                    // Step 2: the activation code received back. The field is the framework's
-                    // own text entry, so IME composition and pasting Chinese words reach the
-                    // buffer (the gate never stands between them and the field).
-                    let _ = Text::new(tl!("Activation code").to_string()).role(TypeRole::Label).show(ui);
-                    let field = TextField::new(tl!("Paste the activation code you received:"), Bind::bound(&mut app.activation.typed))
-                        .placeholder(tl!("four words joined by -"))
-                        .show(ui);
-                    let _ = field;
-                    if let Some(error) = &app.activation.error {
-                        ui.add_space(4.0);
-                        let _ = Notice::new(Tone::Bad, error.clone()).show(ui);
-                    }
-                    ui.add_space(12.0);
-
-                    // The one primary action; the notice explains why it stays off while the
-                    // field is empty.
-                    let empty = app.activation.typed.trim().is_empty();
-                    // The one primary action, full width (ZCode's `w-full`); disabled while the
-                    // field is empty.
-                    Stack::new().fill_width().show(ui, |ui, _| {
-                        if Button::new(tl!("Activate").to_string()).variant(Variant::PRIMARY).enabled(!empty).show(ui).clicks > 0 {
-                            activate = true;
-                        }
-                    });
-                    ui.add_space(16.0);
-
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
-                        let _ = Text::new(
-                            tl!("The activation code comes from the author's offline activation tool and matches this machine's code").to_string(),
-                        )
-                        .role(TypeRole::Caption)
-                        .show(ui);
-                        ui.add_space(8.0);
-                        if Button::new(tl!("Quit").to_string()).variant(Variant::GHOST).show(ui).clicks > 0 {
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                // Step 1: the machine code to send, selectable so it can also be copied by hand,
+                // with the copy affordance on the label row.
+                ui.horizontal(|ui| {
+                    let _ = Text::new(tl!("Machine code").to_string()).role(TypeRole::Label).show(ui);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let copied = app.activation.copied_until.is_some_and(|until| std::time::Instant::now() < until);
+                        let label = if copied { tl!("Copied") } else { tl!("Copy") };
+                        let icon = if copied { "circle-check" } else { "copy" };
+                        if Button::new(label.to_string()).variant(Variant::GHOST).icon(IconId::new(icon)).show(ui).clicks > 0 {
+                            ui.ctx().copy_text(machine_text.clone());
+                            app.activation.copied_until = Some(std::time::Instant::now() + COPIED_FOR);
                         }
                     });
                 });
+                Stack::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Regular).show(ui, |ui, _| {
+                    let _ = SelectableText::new(String::new(), &machine_text).show(ui);
+                });
+                ui.add_space(4.0);
+                let _ = Text::new(tl!("Send this machine code to the author to receive its activation code").to_string())
+                    .role(TypeRole::Caption)
+                    .show(ui);
+                ui.add_space(16.0);
+
+                // Step 2: the activation code received back. The field is the framework's own
+                // text entry, so IME composition and pasting Chinese words reach the buffer (the
+                // gate never stands between them and the field).
+                let _ = Text::new(tl!("Activation code").to_string()).role(TypeRole::Label).show(ui);
+                TextField::new(tl!("Paste the activation code you received:"), Bind::bound(&mut app.activation.typed))
+                    .placeholder(tl!("four words joined by -"))
+                    .show(ui);
+                if let Some(error) = &app.activation.error {
+                    ui.add_space(4.0);
+                    let _ = Notice::new(Tone::Bad, error.clone()).show(ui);
+                }
+                ui.add_space(12.0);
+
+                // The one primary action, full width (ZCode's `w-full`); disabled while the
+                // field is empty.
+                let empty = app.activation.typed.trim().is_empty();
+                Stack::new().fill_width().show(ui, |ui, _| {
+                    if Button::new(tl!("Activate").to_string()).variant(Variant::PRIMARY).enabled(!empty).show(ui).clicks > 0 {
+                        activate = true;
+                    }
+                });
+                ui.add_space(16.0);
+
+                ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                    let _ = Text::new(
+                        tl!("The activation code comes from the author's offline activation tool and matches this machine's code").to_string(),
+                    )
+                    .role(TypeRole::Caption)
+                    .show(ui);
+                    ui.add_space(8.0);
+                    if Button::new(tl!("Quit").to_string()).variant(Variant::GHOST).show(ui).clicks > 0 {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
             });
-            ui.ctx().data_mut(|d| d.insert_temp(id, card.response.rect.height()));
         });
+        ui.ctx().data_mut(|d| d.insert_temp(card_id, card.output.rect.height()));
     });
 
     if activate {
@@ -225,31 +233,30 @@ fn gate_native(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
 
 /// The bare screen: the machine identifier is missing, so there is nothing to send. A narrow
 /// card with the explanation and the error's own text: the gate stays shut.
-#[cfg(not(debug_assertions))]
-fn bare_screen(ui: &mut egui::Ui, detail: Option<String>) {
-    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-        let id = ui.scope_id().with("gate-card-height");
-        let measured = ui.ctx().data_mut(|d| d.get_temp::<f32>(id).unwrap_or(240.0));
-        ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
-            ui.add_space(((ui.available_height() - measured) / 2.0).max(24.0));
-            let card = egui::Frame::default().show(ui, |ui| {
-                ui.set_width(BARE_CARD_WIDTH.min(ui.available_width()));
-                ui.vertical(|ui| {
-                    let _ = Text::new(tl!("Activate PdfCraft").to_string()).role(TypeRole::Title).show(ui);
-                    ui.add_space(8.0);
-                    let _ = Text::new(tl!("Cannot read a hardware identifier on this machine; activation is not possible.").to_string())
-                        .role(TypeRole::Body)
-                        .show(ui);
-                    if let Some(detail) = detail {
-                        ui.add_space(8.0);
-                        Stack::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Regular).show(ui, |ui, _| {
-                            let _ = Text::new(detail.clone()).role(TypeRole::Mono).show(ui);
-                        });
-                    }
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn bare_screen(ui: &mut egui::Ui, app: &mut PdfCraftApp, detail: Option<String>) {
+    // A String the FnMut closures borrow and clone per frame, never move: the body and every
+    // nested closure run again each pass.
+    let detail = detail.unwrap_or_default();
+    let card_id = ui.scope_id().with("gate-card-height");
+    let measured = ui.ctx().data_mut(|d| d.get_temp::<f32>(card_id).unwrap_or(240.0));
+    ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+        ui.add_space(((ui.available_height() - measured) / 2.0).max(24.0));
+        let card = Stack::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
+            ui.set_width(BARE_CARD_WIDTH.min(ui.available_width()));
+            ui.vertical(|ui| {
+                let _ = Text::new(tl!("Activate PdfCraft").to_string()).role(TypeRole::Title).show(ui);
+                ui.add_space(8.0);
+                let _ = Text::new(tl!("Cannot read a hardware identifier on this machine; activation is not possible.").to_string())
+                    .role(TypeRole::Body)
+                    .show(ui);
+                ui.add_space(8.0);
+                Stack::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Regular).show(ui, |ui, _| {
+                    let _ = Text::new(detail.clone()).role(TypeRole::Mono).show(ui);
                 });
             });
-            ui.ctx().data_mut(|d| d.insert_temp(id, card.response.rect.height()));
         });
+        ui.ctx().data_mut(|d| d.insert_temp(card_id, card.output.rect.height()));
     });
 }
 

@@ -204,12 +204,16 @@ impl PdfCraftApp {
         Self::with_host(host, services)
     }
 
-    /// Installs the framework runtime on a unit test harness's context, as the app's window does,
-    /// with a system that opens no OS windows and the interface fonts of English.
-    #[cfg(test)]
-    pub(crate) fn install_runtime(ctx: &egui::Context) {
+    /// Installs the framework runtime on `ctx`: the app's windows get it through the eframe
+    /// creator, and unit-test harnesses and `examples/gate_snapshot.rs` install it on their own
+    /// offscreen contexts, with a system that opens no OS windows and English interface fonts.
+    pub fn install_runtime(ctx: &egui::Context) {
         let spec = craft::ui::InstallSpec::new(craft::host::target::ShellInfo::default(), Arc::new(craft::window::system::NoWindows));
-        craft::ui::shell::embed::install(ctx, spec, &crate::fonts::ui_fonts(i18n::Lang::EN)).expect("the runtime installs on a fresh context");
+        // A fresh context always installs; a failure is logged, not a crash (the rule that no
+        // input may take the app down outranks the caller's "cannot happen" here).
+        if let Err(e) = craft::ui::shell::embed::install(ctx, spec, &crate::fonts::ui_fonts(i18n::Lang::EN)) {
+            log::error!("the craft runtime failed to install on the context: {e}");
+        }
     }
 
     /// The app over `host` and `services`, with no document open: every queue runs on the host's
@@ -841,10 +845,6 @@ impl PdfCraftApp {
         if i18n::current().code() != lang.code() {
             i18n::set_current(lang);
             crate::fonts::ui_fonts(lang).install(&ctx);
-        }
-        // Activation gate: the app does not run until a valid activation code is stored.
-        if !activation_ui::gate(self, ui) {
-            return;
         }
         // Another tool lets go of a click whose picture is still being found.
         if self.quick_tool != QuickTool::Select {
