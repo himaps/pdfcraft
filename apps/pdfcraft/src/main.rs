@@ -484,7 +484,9 @@ fn app_creator<'a>(
             }
             app.motion.source = Some(motion::source());
         }
-        app.set_startup_update_check(true);
+        // This fork ships offline: it makes no start-up network request, so the update check is
+        // not turned on at start (a persisted `update_check_at_start` preference can no longer
+        // reach the network on launch). Help ▸ Check for updates still asks on demand.
         app.printer_source = Some(pdfcraft_ui_egui::system_printers());
         app.two_sided_source = Some(pdfcraft_ui_egui::system_two_sided());
         app.os_key_store_ids = cfg!(any(target_os = "macos", target_os = "windows"));

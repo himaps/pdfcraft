@@ -691,13 +691,47 @@ pub fn progress_notice(app: &PdfCraftApp, ctx: &egui::Context) -> bool {
     cancel
 }
 
-/// The application icon (assets/app-icon), sized to `size`: the About window's mark.
+/// The application icon (assets/app-icon), sized to `size`: the About window's mark, and the
+/// activation gate's logo.
+///
+/// The icon is decoded to RGBA and shown as a synchronous texture. egui's async `from_bytes`
+/// image loader does not decode the PNG in this app's texture pipeline, so the mark would
+/// otherwise fall back to its alt text (a broken-image placeholder).
 pub fn app_mark(ui: &mut egui::Ui, size: f32) -> Response {
-    ui.add(
-        egui::Image::from_bytes("bytes://app-icon.png", include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.pdfcraft.png"))
-            .fit_to_exact_size(vec2(size, size))
-            .alt_text("PdfCraft"),
-    )
+    let Some(image) = app_icon() else {
+        // The bundled icon fails to decode (should not happen): fall back to the bytes loader.
+        return ui.add(egui::Image::from_bytes("bytes://app-icon.png", app_icon_bytes()).fit_to_exact_size(vec2(size, size)).alt_text("PdfCraft"));
+    };
+    let texture = ui.ctx().load_texture("pdfcraft-app-icon", image, egui::TextureOptions::LINEAR);
+    ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(vec2(size, size)).alt_text("PdfCraft"))
+}
+
+/// The bundled app icon's PNG bytes (the 256 px mark, shared with the About window).
+fn app_icon_bytes() -> &'static [u8] {
+    include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.pdfcraft.png")
+}
+
+/// The app icon decoded to an RGBA [`egui::ColorImage`], decoded once and cached. `None` if the
+/// bundled PNG does not decode.
+fn app_icon() -> Option<std::sync::Arc<egui::ColorImage>> {
+    static ICON: std::sync::OnceLock<std::sync::Arc<egui::ColorImage>> = std::sync::OnceLock::new();
+    if let Some(icon) = ICON.get() {
+        return Some(icon.clone());
+    }
+    let Ok(icon) = eframe::icon_data::from_png_bytes(app_icon_bytes()) else {
+        return None;
+    };
+    // `IconData.rgba` is unmultiplied RGBA8; build the `Color32` pixels `ColorImage::new` wants.
+    let pixels: Vec<egui::Color32> = icon
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| egui::Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]))
+        .collect();
+    let image = std::sync::Arc::new(egui::ColorImage::new([icon.width as usize, icon.height as usize], pixels));
+    ICON.set(image.clone()).ok();
+    Some(image)
 }
 
 /// [`icon_pill`] with a ▾ part at its end that opens a menu of related choices. Returns the
