@@ -157,11 +157,11 @@ fn run_until_asked(h: &mut Harness<'static, PdfCraftApp>, calls: &std::sync::ato
 #[test]
 fn the_preference_keeps_the_check_at_start_from_reaching_the_network() {
     use std::sync::atomic::Ordering::SeqCst;
-    assert!(PdfCraftApp::new().update_check_at_start, "on by default");
+    assert!(!PdfCraftApp::new().update_check_at_start, "off by default: this fork ships offline, the start makes no network request");
 
-    // The same start with the preference left on does ask, so a count of none below means
+    // The same start with the preference turned on does ask, so a count of none below means
     // the preference held the check back and not that it hadn't run yet.
-    let (mut h, calls) = started_with("{}");
+    let (mut h, calls) = started_with(r#"{"update_check_at_start": true}"#);
     run_until_asked(&mut h, &calls, std::time::Duration::from_secs(30));
     assert_eq!(calls.load(SeqCst), 1, "on, the app asks at start");
 
@@ -208,10 +208,10 @@ fn preferences_turn_the_check_at_start_off() {
 }
 
 #[test]
-fn settings_from_the_old_opt_in_leave_the_check_at_start_on() {
+fn settings_from_the_old_opt_in_decide_nothing() {
     let mut app = PdfCraftApp::new();
     app.restore(r#"{"check_updates_at_start": false}"#);
-    assert!(app.update_check_at_start, "a key of the removed option decides nothing");
+    assert!(!app.update_check_at_start, "the key of the removed option decides nothing: the value stays at the default (off)");
 }
 
 #[test]
@@ -219,6 +219,8 @@ fn the_check_at_start_offers_the_prompt_and_later_dismisses_it() {
     let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|_cc| {
         let mut app = PdfCraftApp::new();
         app.set_option("language", "en").unwrap();
+        // The fork's default keeps the start offline; this test turns the check on deliberately.
+        app.set_option("update_check_at_start", "true").unwrap();
         app.set_update_source(source(Ok(Some("v99.0.0"))));
         app.set_startup_update_check(true);
         app

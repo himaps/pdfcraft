@@ -5716,6 +5716,9 @@ fn selected_square_under_the_update_prompt() -> Harness<'static, PdfCraftApp> {
     let found = Arc::new(AtomicBool::new(false));
     let answer = found.clone();
     let mut h = harness(move |app| {
+        // The start check only runs when the desktop flag and the user preference are both on;
+        // the fork's preference default is off, so the test turns it on deliberately.
+        app.set_option("update_check_at_start", "true").unwrap();
         app.set_startup_update_check(true);
         app.set_update_source(Arc::new(move || {
             // Not forever: a test that fails before the square is selected leaves no thread behind.

@@ -8,8 +8,6 @@
 //! centered column — no decorative fills, brand color only on the primary action, one field
 //! per step, errors inline and small.
 
-use egui::Stroke;
-
 use pdfcraft_activation::ActivationError;
 
 use crate::{PdfCraftApp, theme, widgets};
@@ -38,16 +36,40 @@ impl Dialog {
 
 /// The two fields' fixed width: a narrow, calm column, not a stretched card.
 const FIELD_WIDTH: f32 = 420.0;
+/// The reserved error line's height: keeps the block the same height with or without an error.
+const ERROR_LINE_HEIGHT: f32 = 16.0;
+/// The block's natural height (logo through the button, with the error line reserved). It is
+/// limited — the block is not stretched to the full panel height — and it is centred as a unit.
+const BLOCK_HEIGHT: f32 = 400.0;
 
-/// A centered full-height column painting `fill` behind it, running `content` down a
-/// `FIELD_WIDTH`-wide inner column.
+/// A `pasteboard` panel whose content is a `FIELD_WIDTH`-wide, `BLOCK_HEIGHT`-tall column centred
+/// **both horizontally and vertically** in the panel. This egui version cannot place a compact
+/// column vertically via its layout flags (a `TopDown` layout always pins to the top, and
+/// `main_justify` *fills* the panel height instead of centring), so the column is centred by hand:
+/// horizontally by `vertical_centered` + `set_width`, and vertically by pushing it down with a
+/// top spacer of `(panel_height - BLOCK_HEIGHT) / 2`. The block stays a bounded `BLOCK_HEIGHT`,
+/// never the full screen. `content` draws down the column.
 fn centered(ui: &mut egui::Ui, fill: egui::Color32, content: impl FnOnce(&mut egui::Ui)) {
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(fill)).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.add_space(((ui.available_width() - FIELD_WIDTH) / 2.0).max(0.0));
-            ui.vertical(|ui| content(ui));
+        ui.vertical_centered(|ui| {
+            ui.set_width(FIELD_WIDTH);
+            let panel_height = ui.available_height();
+            ui.add_space((panel_height - BLOCK_HEIGHT).max(0.0) / 2.0);
+            content(ui);
         });
     });
+}
+
+/// A `FIELD_WIDTH` field box: `field` fill, 1px `border`, 6px corners, with symmetric vertical
+/// padding so the row inside (a label + control, or the input's text) sits **centred vertically**,
+/// not pinned to the top. Horizontal padding keeps the text in from the edges.
+fn field_box(ui: &mut egui::Ui, t: &theme::Tokens, fill: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::NONE
+        .fill(t.field)
+        .stroke(egui::Stroke::new(1.0, t.border))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(12, 9))
+        .show(ui, |ui| fill(ui));
 }
 
 /// Draws the fullscreen activation panel when the installation is not yet activated.
@@ -87,11 +109,10 @@ pub fn gate(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
     let mut activate = false;
 
     centered(ui, t.pasteboard, |ui| {
-        ui.add_space(48.0);
-        ui.add(crate::icons::image("badge-check", 28.0, t.accent));
-        ui.add_space(10.0);
-        ui.label(egui::RichText::new(tl!("Activate PdfCraft")).font(theme::semibold(18.0)));
-        ui.add_space(4.0);
+        widgets::app_mark(ui, 40.0);
+        ui.add_space(14.0);
+        ui.label(egui::RichText::new(tl!("Activate PdfCraft")).font(theme::semibold(20.0)).color(t.text));
+        ui.add_space(6.0);
         ui.label(
             egui::RichText::new(tl!(
                 "Activation is free: it only tells the author that this installation exists. The code stays on this machine until you send it yourself."
@@ -99,48 +120,47 @@ pub fn gate(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
             .color(t.text_muted)
             .font(theme::regular(13.0)),
         );
-        ui.add_space(16.0);
+        ui.add_space(24.0);
 
         // Step 1: the machine code to send, in a read-only field with a copy affordance.
-        ui.label(egui::RichText::new(tl!("Your machine code — send it to the author:")).font(theme::regular(12.5)));
-        ui.add_space(4.0);
-        egui::Frame::NONE.fill(t.field).stroke(Stroke::new(1.0, t.border)).corner_radius(6.0).inner_margin(egui::Margin::symmetric(10, 8)).show(
-            ui,
-            |ui| {
-                ui.set_width(FIELD_WIDTH - 20.0);
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&machine_text).font(theme::regular(13.5)));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::ghost_button(ui, "copy", tl!("Copy machine code")).clicked() {
-                            ui.ctx().copy_text(machine_text.clone());
-                        }
-                    });
+        ui.label(egui::RichText::new(tl!("Your machine code — send it to the author:")).font(theme::regular(13.0)).color(t.text));
+        ui.add_space(6.0);
+        field_box(ui, &t, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(&machine_text).font(theme::regular(13.5)).color(t.text));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if widgets::ghost_button(ui, "copy", tl!("Copy machine code")).clicked() {
+                        ui.ctx().copy_text(machine_text.clone());
+                    }
                 });
-            },
-        );
-        ui.add_space(14.0);
+            });
+        });
+        ui.add_space(18.0);
 
         // Step 2: the activation code received back.
-        ui.label(egui::RichText::new(tl!("Paste the activation code you received:")).font(theme::regular(12.5)));
-        ui.add_space(4.0);
-        egui::Frame::NONE.fill(t.field).stroke(Stroke::new(1.0, t.border)).corner_radius(6.0).inner_margin(egui::Margin::symmetric(10, 2)).show(
-            ui,
-            |ui| {
-                ui.set_width(FIELD_WIDTH - 20.0);
-                ui.add(
-                    egui::TextEdit::singleline(&mut app.activation.typed)
-                        .hint_text(tl!("four words joined by -"))
-                        .desired_width(FIELD_WIDTH - 40.0)
-                        .frame(egui::Frame::NONE),
-                );
-            },
-        );
+        ui.label(egui::RichText::new(tl!("Paste the activation code you received:")).font(theme::regular(13.0)).color(t.text));
+        ui.add_space(6.0);
+        field_box(ui, &t, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut app.activation.typed)
+                    .hint_text(tl!("four words joined by -"))
+                    .font(theme::regular(13.5))
+                    .desired_width(FIELD_WIDTH - 24.0)
+                    .frame(egui::Frame::NONE),
+            );
+        });
+        ui.add_space(10.0);
+        // Reserve the error line's height whether or not there is an error, so the block height is
+        // constant and the centring in `centered` does not shift when an error appears.
+        ui.vertical_centered(|ui| {
+            ui.set_width(FIELD_WIDTH);
+            if let Some(error) = &app.activation.error {
+                ui.label(egui::RichText::new(error).color(error_ink).font(theme::regular(12.5)));
+            } else {
+                ui.add_space(ERROR_LINE_HEIGHT);
+            }
+        });
         ui.add_space(8.0);
-        if let Some(error) = &app.activation.error {
-            ui.label(egui::RichText::new(error).color(error_ink).font(theme::regular(12.5)));
-            ui.add_space(6.0);
-        }
-        ui.add_space(4.0);
         if widgets::pill_button(ui, tl!("Activate"), true).clicked() {
             activate = true;
         }
