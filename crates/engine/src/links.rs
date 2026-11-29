@@ -22,8 +22,7 @@ pub struct Link {
     pub icon: &'static str,
 }
 
-/// The one link this build shows (GitHub); the fork surfaces no Discord, web page or
-/// ArtCraft-website entry anywhere (brand licence: modified versions remove the brand).
+/// In the order they are shown. Discord comes first: it is where people get help fastest.
 pub const LINKS: &[Link] = &[Link { command: "help.github", label: "PdfCraft on GitHub", url: GITHUB, icon: "code-xml" }];
 
 pub fn for_command(id: &str) -> Option<&'static Link> {

@@ -197,14 +197,6 @@ fn stdout_line(line: std::fmt::Arguments<'_>) -> Result<(), CliError> {
     writeln!(stdout, "{line}").and_then(|()| stdout.flush()).map_err(CliError::Stdout)
 }
 
-fn version() -> Result<(), CliError> {
-    stdout_line(format_args!("pdfcraft-cli {}", pdfcraft_engine::build_info::version()))?;
-    stdout_line(format_args!("Discord: {}  (help and feedback)", pdfcraft_engine::links::DISCORD))?;
-    stdout_line(format_args!("Web:     {}", pdfcraft_engine::links::APP_PAGE))?;
-    stdout_line(format_args!("Source:  {}", pdfcraft_engine::links::GITHUB))?;
-    Ok(())
-}
-
 /// The author's side of activation: the machine code words a user sent in (hyphen-joined or as
 /// separate arguments, `pdfcraft-cli activation 富强-立信-淳良-法治`), the activation code of the
 /// same length out. Each machine code the author answers is one activation in the ledger.
@@ -216,4 +208,12 @@ fn activation(args: &[String]) -> Result<(), CliError> {
     let machine = pdfcraft_activation::parse(&text).map_err(|e| format!("activation: {e}"))?;
     let code = pdfcraft_activation::activation_response(&machine);
     stdout_line(format_args!("{}", code.render()))
+}
+
+fn version() -> Result<(), CliError> {
+    stdout_line(format_args!("pdfcraft-cli {}", pdfcraft_engine::build_info::version()))?;
+    stdout_line(format_args!("Discord: {}  (help and feedback)", pdfcraft_engine::links::DISCORD))?;
+    stdout_line(format_args!("Web:     {}", pdfcraft_engine::links::APP_PAGE))?;
+    stdout_line(format_args!("Source:  {}", pdfcraft_engine::links::GITHUB))?;
+    Ok(())
 }
