@@ -369,9 +369,18 @@ fn selected_text_copy_keeps_the_formatting_as_html() {
     click(&mut h, at);
     assert!(h.state_mut().execute("edit.copy"));
     h.step();
+    // The fragment declares its charset: a target that takes only the X11 text/html format must
+    // decode it as UTF-8 instead of guessing the system charset.
     assert_eq!(
         sets.lock().unwrap().as_slice(),
-        [("<p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:14pt\">quick</span></p>\n".to_owned(), "quick".to_owned())]
+        [(
+            concat!(
+                "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\n",
+                "<p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:14pt\">quick</span></p>\n"
+            )
+            .to_owned(),
+            "quick".to_owned()
+        )]
     );
     assert!(!any_copy_text(&h), "egui's own text copy would replace the HTML");
     // Three clicks: the line, a new copy.

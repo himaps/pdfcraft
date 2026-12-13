@@ -11,6 +11,11 @@ pub const MAX_CLIP_SPANS: usize = 20_000;
 pub const MAX_CLIP_TEXT_BYTES: usize = 2 << 20;
 /// The HTML written for one copy never passes this many bytes.
 pub const MAX_CLIP_HTML_BYTES: usize = 16 << 20;
+/// The charset line a nonempty fragment starts with. A target that takes only the HTML (the
+/// X11 `text/html` clipboard format, most office suites) decodes it with its default
+/// character set — GBK/GB18030 on Chinese systems — unless the fragment names utf-8; an
+/// undeclared UTF-8 body then pastes as mojibake. It is declared, not the document wrapped.
+pub const CHARSET_META: &str = "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\n";
 /// Font sizes are written within this range (points), so a hostile size stays a font size.
 const CLIP_SIZE_PT: std::ops::RangeInclusive<f64> = 1.0..=1000.0;
 /// A family name longer than this is not a family name.
@@ -184,14 +189,18 @@ fn safe_family(family: &str) -> Option<String> {
 /// The copied text as an HTML fragment, and whether [`MAX_CLIP_HTML_BYTES`] cut it: one `<p>`
 /// per paragraph, a `<span>` per run with its families, size and colour inline, bold as
 /// `<strong>` and italic as `<em>` (so a target that drops style attributes still keeps them).
-/// Text is escaped; a line break is `<br>`, and a space HTML would collapse (after another
-/// space, at a paragraph's start or after a break, across runs too) is `&nbsp;`. Never longer
-/// than the cap: a paragraph or run that would pass it ends the fragment.
+/// A nonempty fragment starts with [`CHARSET_META`], so a target that decodes only the HTML
+/// (the X11 `text/html` clipboard format) knows it is UTF-8 instead of guessing a system
+/// charset and turning the text into mojibake. Text is escaped; a line break is `<br>`, and a
+/// space HTML would collapse (after another space, at a paragraph's start or after a break,
+/// across runs too) is `&nbsp;`. Never longer than the cap (the charset line counts against
+/// it): a paragraph or run that would pass it ends the fragment.
 pub fn clip_html(text: &ClipText) -> (String, bool) {
     const OPEN: &str = "<p style=\"margin:0\">";
     const CLOSE: &str = "</p>\n";
     let fits = |len: usize, more: usize| len.saturating_add(more).saturating_add(CLOSE.len()) <= MAX_CLIP_HTML_BYTES;
-    let mut out = String::new();
+    // The charset line comes first and counts against the cap from the start.
+    let mut out = if text.paragraphs.is_empty() { String::new() } else { String::from(CHARSET_META) };
     for spans in &text.paragraphs {
         if !fits(out.len(), OPEN.len()) {
             return (out, true);
@@ -299,12 +308,10 @@ mod tests {
         assert_eq!(clip.paragraphs.get(1).map(Vec::len), Some(2), "{clip:?}");
         let (html, cut) = clip_html(&clip);
         assert!(!cut);
-        assert_eq!(
-            html,
-            "<p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:24pt\"><strong>Title</strong></span></p>\n\
+        let want = "<p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:24pt\"><strong>Title</strong></span></p>\n\
              <p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:11.5pt\">Body text </span>\
-             <span style=\"font-family:'Helvetica';font-size:11.5pt;color:#FF0000\"><em>red</em></span></p>\n"
-        );
+             <span style=\"font-family:'Helvetica';font-size:11.5pt;color:#FF0000\"><em>red</em></span></p>\n";
+        assert_eq!(html, format!("{CHARSET_META}{want}"));
     }
 
     #[test]
@@ -313,17 +320,15 @@ mod tests {
         let mut b = ClipBuilder::new();
         b.push("<a href=\"x\">&\u{0}\u{1b}</a>  two\nline", &st);
         let (html, _) = clip_html(&b.finish());
-        assert_eq!(
-            html,
-            "<p style=\"margin:0\"><span style=\"font-family:'Evilstylescript'\">&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt; &nbsp;two<br>line</span></p>\n"
-        );
+        let want = "<p style=\"margin:0\"><span style=\"font-family:'Evilstylescript'\">&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt; &nbsp;two<br>line</span></p>\n";
+        assert_eq!(html, format!("{CHARSET_META}{want}"));
     }
 
     #[test]
     fn invisible_controls_and_bidi_overrides_are_dropped() {
         let mut b = ClipBuilder::new();
         b.push("a\u{85}b\u{9F}c\rd\u{202E}e\u{2066}f\u{2069}g\u{202A}h\u{2067}i\tj", &ClipStyle::default());
-        assert_eq!(clip_html(&b.finish()).0, "<p style=\"margin:0\">abcdefghi\tj</p>\n");
+        assert_eq!(clip_html(&b.finish()).0, format!("{CHARSET_META}<p style=\"margin:0\">abcdefghi\tj</p>\n"));
     }
 
     #[test]
@@ -333,7 +338,7 @@ mod tests {
             let mut b = ClipBuilder::new();
             b.push("x", &st);
             let (html, _) = clip_html(&b.finish());
-            assert_eq!(html, format!("<p style=\"margin:0\"><span style=\"font-size:{want}pt\">x</span></p>\n"), "{size}");
+            assert_eq!(html, format!("{CHARSET_META}<p style=\"margin:0\"><span style=\"font-size:{want}pt\">x</span></p>\n"), "{size}");
         }
     }
 
@@ -354,7 +359,10 @@ mod tests {
         let st = ClipStyle { families: f("SimSun"), ..ClipStyle::default() };
         let mut b = ClipBuilder::new();
         b.push("x", &st);
-        assert_eq!(clip_html(&b.finish()).0, "<p style=\"margin:0\"><span style=\"font-family:'Sim Sun','SimSun'\">x</span></p>\n");
+        assert_eq!(
+            clip_html(&b.finish()).0,
+            format!("{CHARSET_META}<p style=\"margin:0\"><span style=\"font-family:'Sim Sun','SimSun'\">x</span></p>\n")
+        );
     }
 
     #[test]
@@ -367,7 +375,7 @@ mod tests {
         b.push(" c", &a);
         assert_eq!(
             clip_html(&b.finish()).0,
-            "<p style=\"margin:0\">&nbsp;lead a <strong>&nbsp;b<br></strong>&nbsp;c</p>\n",
+            format!("{CHARSET_META}<p style=\"margin:0\">&nbsp;lead a <strong>&nbsp;b<br></strong>&nbsp;c</p>\n"),
             "at a paragraph's start, across runs and after a break"
         );
     }
@@ -377,6 +385,21 @@ mod tests {
         let mut b = ClipBuilder::default();
         assert!(b.push("x", &ClipStyle::default()));
         assert_eq!(b.finish().paragraphs.len(), 1);
+    }
+
+    /// A target that takes only the HTML of the X11 clipboard format decodes it with its
+    /// default charset — GBK/GB18030 on Chinese systems — unless the fragment names UTF-8;
+    /// an undeclared multibyte body then pastes as mojibake. The charset line must lead a
+    /// nonempty fragment, and an empty copy must stay empty (nothing to decode).
+    #[test]
+    fn a_fragment_declares_its_charset_and_an_empty_one_does_not() {
+        let mut b = ClipBuilder::new();
+        b.push("民本", &ClipStyle::default());
+        let (html, cut) = clip_html(&b.finish());
+        assert!(!cut, "{html:?}");
+        assert!(html.starts_with(CHARSET_META), "{html:?}");
+        assert!(html[CHARSET_META.len()..].starts_with("<p "), "{html:?}");
+        assert_eq!(clip_html(&ClipText::default()).0, String::new());
     }
 
     #[test]

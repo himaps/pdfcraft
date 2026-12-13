@@ -722,13 +722,8 @@ fn app_icon() -> Option<std::sync::Arc<egui::ColorImage>> {
         return None;
     };
     // `IconData.rgba` is unmultiplied RGBA8; build the `Color32` pixels `ColorImage::new` wants.
-    let pixels: Vec<egui::Color32> = icon
-        .rgba
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| egui::Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]))
-        .collect();
+    let pixels: Vec<egui::Color32> =
+        icon.rgba.as_chunks::<4>().0.iter().map(|p| egui::Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3])).collect();
     let image = std::sync::Arc::new(egui::ColorImage::new([icon.width as usize, icon.height as usize], pixels));
     ICON.set(image.clone()).ok();
     Some(image)

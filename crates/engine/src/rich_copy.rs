@@ -243,7 +243,9 @@ mod tests {
         let html = &copy.html;
         assert!(!copy.styles_incomplete);
         assert!(
-            html.starts_with("<p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:24pt\"><strong>Title</strong></span></p>\n"),
+            html.starts_with(pdfcraft_export::CHARSET_META)
+                && html[pdfcraft_export::CHARSET_META.len()..]
+                    .starts_with("<p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:24pt\"><strong>Title</strong></span></p>\n"),
             "{html}"
         );
         assert!(html.contains("font-size:12pt\">Body text "), "{html}");
@@ -282,7 +284,13 @@ mod tests {
         assert_eq!(plain(&short).replace([' ', '\n'], ""), plain(&full).replace([' ', '\n'], ""));
         let last = short.text.paragraphs.last().and_then(|p| p.last()).unwrap();
         assert_eq!(last.style, pdfcraft_export::ClipStyle::default(), "{last:?}");
-        assert!(short.html.starts_with("<p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:24pt\"><strong>T"), "{}", short.html);
+        assert!(
+            short.html.starts_with(pdfcraft_export::CHARSET_META)
+                && short.html[pdfcraft_export::CHARSET_META.len()..]
+                    .starts_with("<p style=\"margin:0\"><span style=\"font-family:'Helvetica';font-size:24pt\"><strong>T"),
+            "{}",
+            short.html
+        );
         // No steps at all: nothing styled, still no panic.
         let none = doc.rich_copy_within(0, &text, &all, 0).unwrap();
         assert!(none.styles_incomplete && !none.html.contains("font-size"), "{}", none.html);
